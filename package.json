@@ -1,0 +1,39 @@
+{
+  "name": "lora-fit-map",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Check PEFT LoRA matrix shapes against local Safetensors shards without reading tensor data",
+  "license": "MIT",
+  "repository": "github:abdallah-mosulhy/lora-fit-map",
+  "homepage": "https://abdallah-mosulhy.github.io/lora-fit-map/",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "lora-fit-map": "cli.mjs"
+  },
+  "exports": "./api.mjs",
+  "files": [
+    "headers.mjs",
+    "linear.mjs",
+    "fit.mjs",
+    "api.mjs",
+    "cli.mjs",
+    "sample.mjs"
+  ],
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "build": "node bundle.mjs",
+    "browser": "node --test browser.cjs"
+  },
+  "keywords": [
+    "peft",
+    "lora",
+    "safetensors",
+    "fine-tuning",
+    "machine-learning"
+  ],
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

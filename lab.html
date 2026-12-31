@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>LoRA Fit Map · Local Safetensors inspector</title>
+  <meta
+    name="description"
+    content="Compare PEFT LoRA pairs, rank patterns and saved embeddings against your local Safetensors model. Reads headers only."
+  />
+  <style>
+    :root {
+      --dark: #182624;
+      --mint: #146d57;
+      --soft: #f5f6f1;
+      --muted: #52615f;
+      --border: #d4dbd6;
+      --fit: #10624b;
+      --fit-bg: #dcf3e8;
+      --mismatch: #9e3628;
+      --mismatch-bg: #ffe0d9;
+      --review: #875000;
+      --review-bg: #ffebbd;
+      --mono: "SFMono-Regular", Consolas, monospace;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+      background: var(--soft);
+      color: var(--dark);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      padding: 0 34px 40px;
+      max-width: 1260px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    a {
+      color: inherit;
+      text-underline-offset: 4px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select,
+    .pick {
+      cursor: pointer;
+    }
+    button {
+      border: none;
+      background: none;
+      line-height: 1.4;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 6px;
+    }
+    button:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    a:focus-visible,
+    .pick:focus-within {
+      outline: 3px solid #4363db;
+      outline-offset: 3px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    header,
+    nav,
+    .logo,
+    .line,
+    .actions,
+    .fileFoot,
+    .switch,
+    .group,
+    .titlebar,
+    .filters,
+    .stats,
+    .badges,
+    .legend,
+    .paging,
+    footer,
+    .math,
+    .eq,
+    .headrow {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header,
+    .line,
+    .fileFoot,
+    .titlebar,
+    .paging,
+    footer,
+    .headrow {
+      justify-content: space-between;
+    }
+    header {
+      height: 76px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-size: 22px;
+      letter-spacing: -1px;
+      font-weight: 750;
+      gap: 9px;
+    }
+    .logo svg {
+      width: 34px;
+      height: 34px;
+    }
+    nav {
+      font-weight: 650;
+      font-size: 14px;
+      gap: 22px;
+    }
+    nav a {
+      text-decoration: none;
+    }
+    nav a:hover {
+      text-decoration: underline;
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      background: white;
+      border: 1px solid #c8d0cb;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 620;
+      text-decoration: none;
+    }
+    .button:hover {
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    .titlebar {
+      margin: 30px 0 22px;
+      flex-wrap: wrap;
+      align-items: end;
+    }
+    h1 {
+      font-size: clamp(34px, 4.1vw, 52px);
+      letter-spacing: -0.059em;
+      line-height: 1.09;
+      font-weight: 705;
+    }
+    .titlebar p {
+      font-size: 16px;
+      color: var(--muted);
+      margin-top: 9px;
+    }
+    code,
+    .mono,
+    .label,
+    .status,
+    .marker,
+    .link {
+      font-family: var(--mono);
+    }
+    .local {
+      color: var(--mint);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .local::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #109670;
+    }
+    .inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 13px;
+    }
+    .pick {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+      padding: 16px;
+      border: 1.5px dashed #aabbb1;
+      background: #ffffffab;
+      border-radius: 12px;
+    }
+    .pick.ready {
+      border-style: solid;
+      border-color: #6b9383;
+    }
+    .pick:hover,
+    .pick.over {
+      background: #eaf7ef;
+      border-color: var(--mint);
+    }
+    .pick input {
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+    }
+    .pick .badge {
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      background: #e5eee8;
+      color: #246c58;
+    }
+    .pick svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linejoin: round;
+    }
+    .pick .name {
+      flex: 1;
+      min-width: 0;
+    }
+    .pick strong {
+      display: block;
+      font-size: 15px;
+      letter-spacing: -0.25px;
+    }
+    .pick small {
+      font-size: 12px;
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .pick .plus {
+      font: 22px var(--mono);
+      color: #507269;
+    }
+    .fileFoot {
+      margin: 15px 0 18px;
+      flex-wrap: wrap;
+      min-height: 36px;
+    }
+    .switch {
+      gap: 3px;
+      background: #e3e7e2;
+      border-radius: 9px;
+      padding: 4px;
+    }
+    .switch button {
+      border-radius: 6px;
+      color: #3d534b;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+    .switch button[aria-pressed="true"] {
+      background: #fff;
+      box-shadow: 0px 1px 4px #20392f21;
+      color: var(--dark);
+    }
+    #source {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    #error,
+    #waiting {
+      border: 1px solid #e8b3a6;
+      border-radius: 11px;
+      background: #fff0e9;
+      color: #852d1a;
+      font-size: 14px;
+      padding: 16px 20px;
+      margin: 20px 0;
+      overflow-wrap: anywhere;
+    }
+    #waiting {
+      background: #edf2ef;
+      border-color: var(--border);
+      color: var(--dark);
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+      gap: 18px;
+    }
+    .sheet,
+    .detail,
+    .extra {
+      border-radius: 17px;
+      border: 1px solid var(--border);
+      padding: 22px;
+      background: white;
+      min-width: 0;
+    }
+    .detail {
+      background: #132a28;
+      border-color: #132a28;
+      color: #eef8f2;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-self: start;
+      padding: 25px;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.28;
+      letter-spacing: -0.7px;
+    }
+    h3 {
+      font-size: 16px;
+      line-height: 1.35;
+    }
+    .badges {
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stats {
+      gap: 17px;
+      margin: 15px 0 17px;
+      flex-wrap: wrap;
+    }
+    .stats span {
+      font-size: 14px;
+      display: inline-flex;
+      gap: 7px;
+      align-items: baseline;
+    }
+    .stats b {
+      font-size: 24px;
+      letter-spacing: -0.9px;
+      line-height: 1.1;
+    }
+    .stats span::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      background: currentColor;
+    }
+    .fit {
+      color: var(--fit);
+    }
+    .mismatch {
+      color: var(--mismatch);
+    }
+    .review {
+      color: var(--review);
+    }
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .filters {
+      gap: 9px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .filters input,
+    .filters select {
+      border-radius: 8px;
+      background: white;
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      font-size: 14px;
+      min-width: 0;
+    }
+    .filters input {
+      flex: 1;
+      min-width: 110px;
+      width: 100%;
+    }
+    .filters select {
+      max-width: 100%;
+    }
+    #grid {
+      overflow: auto;
+      min-height: 75px;
+    }
+    table {
+      width: 100%;
+      border-spacing: 5px;
+      table-layout: auto;
+      text-align: center;
+      font: 13px var(--mono);
+    }
+    th {
+      font-weight: 500;
+      color: var(--muted);
+      padding: 5px;
+      max-width: 175px;
+      overflow-wrap: anywhere;
+    }
+    th:first-child {
+      min-width: 43px;
+      text-align: left;
+      padding-left: 0;
+      position: sticky;
+      left: 0;
+      background: #fff;
+      z-index: 1;
+    }
+    td {
+      min-width: 75px;
+      padding: 0;
+    }
+    td button {
+      width: 100%;
+      height: 38px;
+      font: 600 13px var(--mono);
+      border-radius: 6px;
+      display: block;
+      white-space: nowrap;
+      padding: 7px 10px;
+      box-shadow: inset 0 0 0 1px #00000004;
+    }
+    td button.fit,
+    .tag.fit {
+      background: var(--fit-bg);
+    }
+    td button.mismatch,
+    .tag.mismatch {
+      background: var(--mismatch-bg);
+    }
+    td button.review,
+    .tag.review {
+      background: var(--review-bg);
+    }
+    td button:hover {
+      box-shadow: inset 0 0 0 2px currentColor;
+    }
+    td button[aria-pressed="true"] {
+      outline: 2px solid var(--dark);
+      outline-offset: 0;
+    }
+    td button:focus-visible {
+      outline: 3px solid #4363db;
+    }
+    .paging {
+      font-size: 12px;
+      margin-top: 9px;
+      color: var(--muted);
+    }
+    .paging button {
+      font: 18px var(--mono);
+      padding: 3px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    #download {
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    #download:hover {
+      background: var(--soft);
+    }
+    .detail .label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      color: #a9cdc1;
+      letter-spacing: 0.11em;
+    }
+    .tag {
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 650;
+      border-radius: 6px;
+      display: inline-block;
+    }
+    #path {
+      font-size: 18px;
+      letter-spacing: -0.35px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .math {
+      align-items: stretch;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .eq {
+      gap: 4px;
+      background: #203c38;
+      flex: 1;
+      min-width: 80px;
+      border-radius: 9px;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 12px 11px;
+    }
+    .eq strong {
+      font: 600 clamp(13px, 1.35vw, 17px) var(--mono);
+      overflow-wrap: anywhere;
+      max-width: 100%;
+    }
+    .eq small {
+      color: #bcd7cf;
+      font-size: 12px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .eq.warn {
+      background: #563c32;
+    }
+    .eq.warn strong {
+      color: #ffbca5;
+    }
+    #diagnosis {
+      font-size: 15px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    .finding {
+      border-top: 1px solid #ffffff29;
+      padding-top: 13px;
+      margin-top: 8px;
+    }
+    .finding:first-child {
+      margin-top: 0;
+    }
+    .finding b {
+      display: block;
+      font-size: 15px;
+      color: #98e5c5;
+      margin-bottom: 4px;
+    }
+    .finding b.warn {
+      color: #ffbb96;
+    }
+    .finding p {
+      color: #d5e8e2;
+      font-size: 14px;
+    }
+    .detail details {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #c8dfd8;
+    }
+    summary {
+      font-weight: 600;
+      cursor: pointer;
+    }
+    pre {
+      font: 12px/1.6 var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 290px;
+      overflow: auto;
+      user-select: text;
+    }
+    #extra {
+      margin-top: 16px;
+      padding: 16px 22px;
+    }
+    #extra h2 {
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+    #extra p {
+      font-size: 14px;
+      margin-top: 6px;
+      overflow-wrap: anywhere;
+    }
+    #extra details {
+      margin-top: 12px;
+    }
+    #extra .tag {
+      margin-right: 9px;
+    }
+    footer {
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--muted);
+      padding: 22px 0;
+    }
+    footer a {
+      font-weight: 600;
+    }
+    @media (max-width: 930px) {
+      body {
+        padding: 0 20px 20px;
+      }
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .pick {
+        padding: 12px;
+        gap: 8px;
+      }
+      .pick .badge {
+        width: 32px;
+        height: 32px;
+      }
+      .pick .plus {
+        display: none;
+      }
+      .detail {
+        padding: 20px;
+      }
+      .eq strong {
+        font-size: 16px;
+      }
+      .sheet {
+        padding: 18px;
+      }
+    }
+    @media (max-width: 660px) {
+      body {
+        padding: 0 13px 16px;
+      }
+      header {
+        height: 64px;
+      }
+      nav {
+        gap: 12px;
+        font-size: 13px;
+      }
+      .logo {
+        font-size: 18px;
+        gap: 6px;
+      }
+      .logo svg {
+        width: 28px;
+        height: 28px;
+      }
+      nav .button {
+        font-size: 12px;
+        padding: 8px;
+      }
+      .titlebar {
+        margin: 20px 0 17px;
+        gap: 7px;
+      }
+      .titlebar p {
+        font-size: 14px;
+      }
+      .inputs {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+      .pick {
+        padding: 8px 13px;
+        gap: 12px;
+      }
+      .pick strong {
+        font-size: 14px;
+      }
+      .pick small {
+        margin-top: 0;
+      }
+      .pick .plus {
+        display: block;
+      }
+      .fileFoot {
+        gap: 9px;
+        margin: 12px 0;
+      }
+      .stats {
+        gap: 10px;
+      }
+      .stats span {
+        font-size: 12px;
+        gap: 4px;
+      }
+      .stats b {
+        font-size: 18px;
+      }
+      .stats span:before {
+        width: 7px;
+        height: 7px;
+      }
+      .sheet,
+      .detail {
+        padding: 14px;
+        border-radius: 13px;
+      }
+      .workspace {
+        gap: 12px;
+      }
+      .filters {
+        gap: 6px;
+      }
+      .filters select,
+      .filters input {
+        font-size: 13px;
+        padding: 8px;
+      }
+      th {
+        font-size: 11px;
+        max-width: 86px;
+      }
+      td {
+        min-width: 51px;
+      }
+      td button {
+        font-size: 11px;
+        padding: 4px 3px;
+      }
+      table {
+        border-spacing: 3px;
+      }
+      th {
+        padding: 3px;
+      }
+      th:first-child {
+        min-width: 34px;
+      }
+      .math {
+        gap: 6px;
+      }
+      .eq {
+        min-width: 76px;
+        padding: 10px 7px;
+      }
+      .eq strong {
+        font-size: 13px;
+      }
+      #path {
+        font-size: 16px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      .switch button {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+    }
+    @media (max-width: 375px) {
+      nav .button {
+        display: none;
+      }
+      #download {
+        font-size: 12px;
+      }
+      .stats {
+        gap: 8px;
+      }
+    }
+  </style>
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="#182d28" />
+        <path d="M8 8h6v20H8zM17 8h11v6H17zM17 17h11v11H17z" fill="#9ae4c1" />
+        <rect x="20" y="20" width="5" height="5" fill="#182d28" /></svg
+      >LoRA Fit Map
+    </div>
+    <nav>
+      <a href="https://github.com/abdallah-mosulhy/lora-fit-map">GitHub ↗</a
+      ><a
+        class="button"
+        href="https://github.com/abdallah-mosulhy/lora-fit-map/releases/download/v1.0.0/lora-fit-map.html"
+        >Offline HTML ↓</a
+      >
+    </nav>
+  </header>
+  <main>
+    <div class="titlebar">
+      <div>
+        <h1>Will this adapter fit?</h1>
+        <p>Compare PEFT LoRA matrix shapes with a local Safetensors model.</p>
+      </div>
+      <span class="local">Local only · No uploads</span>
+    </div>
+    <div class="inputs" id="inputs"></div>
+    <div class="fileFoot">
+      <div class="switch" aria-label="Example data">
+        <button id="broken" aria-pressed="true">Mixed example</button>
+        <button id="correct" aria-pressed="false">Matching example</button>
+      </div>
+      <button id="reset" hidden>Clear files</button><span id="source" role="status"></span>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div id="waiting" hidden></div>
+    <section id="results" hidden>
+      <div class="workspace">
+        <div class="sheet">
+          <div class="line">
+            <h2>Projection map</h2>
+            <button id="download">Save JSON ↓</button>
+          </div>
+          <div class="stats" id="stats"></div>
+          <div class="filters">
+            <input
+              id="search"
+              type="search"
+              aria-label="Filter module names"
+              placeholder="Find a module…"
+            /><select id="filter" aria-label="Filter by result">
+              <option value="all">All pairs</option>
+              <option value="flagged">Flagged only</option>
+              <option value="mismatch">Mismatch</option>
+              <option value="review">Review</option>
+              <option value="fit">Shape fit</option>
+            </select>
+          </div>
+          <div id="grid"></div>
+          <div class="paging">
+            <span id="count"></span>
+            <div class="actions" id="pages">
+              <button id="prev" aria-label="Previous rows">←</button
+              ><button id="next" aria-label="Next rows">→</button>
+            </div>
+          </div>
+        </div>
+        <aside class="detail" id="detail">
+          <div class="headrow">
+            <span class="label">Selected projection</span><span id="state" class="tag"></span>
+          </div>
+          <h2 class="mono" id="path"></h2>
+          <div class="math" id="math"></div>
+          <div id="diagnosis" aria-live="polite"></div>
+          <details id="evidence">
+            <summary>Inspect keys and rank rules</summary>
+            <pre id="raw"></pre>
+          </details>
+        </aside>
+      </div>
+      <div id="extra" class="extra"></div>
+    </section>
+  </main>
+  <footer>
+    <span>Header shapes only. A match cannot confirm model behavior or loader support.</span>
+    <a href="https://github.com/abdallah-mosulhy/lora-fit-map#limits">Scope and limits ↗</a>
+  </footer>
+  <noscript>Enable JavaScript for local inspection.</noscript>
+  <script>
+    /* bundle */
+  </script>
+</html>

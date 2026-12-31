@@ -1,0 +1,1819 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>LoRA Fit Map · Local Safetensors inspector</title>
+  <meta
+    name="description"
+    content="Compare PEFT LoRA pairs, rank patterns and saved embeddings against your local Safetensors model. Reads headers only."
+  />
+  <style>
+    :root {
+      --dark: #182624;
+      --mint: #146d57;
+      --soft: #f5f6f1;
+      --muted: #52615f;
+      --border: #d4dbd6;
+      --fit: #10624b;
+      --fit-bg: #dcf3e8;
+      --mismatch: #9e3628;
+      --mismatch-bg: #ffe0d9;
+      --review: #875000;
+      --review-bg: #ffebbd;
+      --mono: "SFMono-Regular", Consolas, monospace;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+      background: var(--soft);
+      color: var(--dark);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      padding: 0 34px 40px;
+      max-width: 1260px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    a {
+      color: inherit;
+      text-underline-offset: 4px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select,
+    .pick {
+      cursor: pointer;
+    }
+    button {
+      border: none;
+      background: none;
+      line-height: 1.4;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 6px;
+    }
+    button:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    a:focus-visible,
+    .pick:focus-within {
+      outline: 3px solid #4363db;
+      outline-offset: 3px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    header,
+    nav,
+    .logo,
+    .line,
+    .actions,
+    .fileFoot,
+    .switch,
+    .group,
+    .titlebar,
+    .filters,
+    .stats,
+    .badges,
+    .legend,
+    .paging,
+    footer,
+    .math,
+    .eq,
+    .headrow {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header,
+    .line,
+    .fileFoot,
+    .titlebar,
+    .paging,
+    footer,
+    .headrow {
+      justify-content: space-between;
+    }
+    header {
+      height: 76px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-size: 22px;
+      letter-spacing: -1px;
+      font-weight: 750;
+      gap: 9px;
+    }
+    .logo svg {
+      width: 34px;
+      height: 34px;
+    }
+    nav {
+      font-weight: 650;
+      font-size: 14px;
+      gap: 22px;
+    }
+    nav a {
+      text-decoration: none;
+    }
+    nav a:hover {
+      text-decoration: underline;
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      background: white;
+      border: 1px solid #c8d0cb;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 620;
+      text-decoration: none;
+    }
+    .button:hover {
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    .titlebar {
+      margin: 30px 0 22px;
+      flex-wrap: wrap;
+      align-items: end;
+    }
+    h1 {
+      font-size: clamp(34px, 4.1vw, 52px);
+      letter-spacing: -0.059em;
+      line-height: 1.09;
+      font-weight: 705;
+    }
+    .titlebar p {
+      font-size: 16px;
+      color: var(--muted);
+      margin-top: 9px;
+    }
+    code,
+    .mono,
+    .label,
+    .status,
+    .marker,
+    .link {
+      font-family: var(--mono);
+    }
+    .local {
+      color: var(--mint);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .local::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #109670;
+    }
+    .inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 13px;
+    }
+    .pick {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+      padding: 16px;
+      border: 1.5px dashed #aabbb1;
+      background: #ffffffab;
+      border-radius: 12px;
+    }
+    .pick.ready {
+      border-style: solid;
+      border-color: #6b9383;
+    }
+    .pick:hover,
+    .pick.over {
+      background: #eaf7ef;
+      border-color: var(--mint);
+    }
+    .pick input {
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+    }
+    .pick .badge {
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      background: #e5eee8;
+      color: #246c58;
+    }
+    .pick svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linejoin: round;
+    }
+    .pick .name {
+      flex: 1;
+      min-width: 0;
+    }
+    .pick strong {
+      display: block;
+      font-size: 15px;
+      letter-spacing: -0.25px;
+    }
+    .pick small {
+      font-size: 12px;
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .pick .plus {
+      font: 22px var(--mono);
+      color: #507269;
+    }
+    .fileFoot {
+      margin: 15px 0 18px;
+      flex-wrap: wrap;
+      min-height: 36px;
+    }
+    .switch {
+      gap: 3px;
+      background: #e3e7e2;
+      border-radius: 9px;
+      padding: 4px;
+    }
+    .switch button {
+      border-radius: 6px;
+      color: #3d534b;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+    .switch button[aria-pressed="true"] {
+      background: #fff;
+      box-shadow: 0px 1px 4px #20392f21;
+      color: var(--dark);
+    }
+    #source {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    #error,
+    #waiting {
+      border: 1px solid #e8b3a6;
+      border-radius: 11px;
+      background: #fff0e9;
+      color: #852d1a;
+      font-size: 14px;
+      padding: 16px 20px;
+      margin: 20px 0;
+      overflow-wrap: anywhere;
+    }
+    #waiting {
+      background: #edf2ef;
+      border-color: var(--border);
+      color: var(--dark);
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+      gap: 18px;
+    }
+    .sheet,
+    .detail,
+    .extra {
+      border-radius: 17px;
+      border: 1px solid var(--border);
+      padding: 22px;
+      background: white;
+      min-width: 0;
+    }
+    .detail {
+      background: #132a28;
+      border-color: #132a28;
+      color: #eef8f2;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-self: start;
+      padding: 25px;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.28;
+      letter-spacing: -0.7px;
+    }
+    h3 {
+      font-size: 16px;
+      line-height: 1.35;
+    }
+    .badges {
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stats {
+      gap: 17px;
+      margin: 15px 0 17px;
+      flex-wrap: wrap;
+    }
+    .stats span {
+      font-size: 14px;
+      display: inline-flex;
+      gap: 7px;
+      align-items: baseline;
+    }
+    .stats b {
+      font-size: 24px;
+      letter-spacing: -0.9px;
+      line-height: 1.1;
+    }
+    .stats span::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      background: currentColor;
+    }
+    .fit {
+      color: var(--fit);
+    }
+    .mismatch {
+      color: var(--mismatch);
+    }
+    .review {
+      color: var(--review);
+    }
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .filters {
+      gap: 9px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .filters input,
+    .filters select {
+      border-radius: 8px;
+      background: white;
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      font-size: 14px;
+      min-width: 0;
+    }
+    .filters input {
+      flex: 1;
+      min-width: 110px;
+      width: 100%;
+    }
+    .filters select {
+      max-width: 100%;
+    }
+    #grid {
+      overflow: auto;
+      min-height: 75px;
+    }
+    table {
+      width: 100%;
+      border-spacing: 5px;
+      table-layout: auto;
+      text-align: center;
+      font: 13px var(--mono);
+    }
+    th {
+      font-weight: 500;
+      color: var(--muted);
+      padding: 5px;
+      max-width: 175px;
+      overflow-wrap: anywhere;
+    }
+    th:first-child {
+      min-width: 43px;
+      text-align: left;
+      padding-left: 0;
+      position: sticky;
+      left: 0;
+      background: #fff;
+      z-index: 1;
+    }
+    td {
+      min-width: 75px;
+      padding: 0;
+    }
+    td button {
+      width: 100%;
+      height: 38px;
+      font: 600 13px var(--mono);
+      border-radius: 6px;
+      display: block;
+      white-space: nowrap;
+      padding: 7px 10px;
+      box-shadow: inset 0 0 0 1px #00000004;
+    }
+    td button.fit,
+    .tag.fit {
+      background: var(--fit-bg);
+    }
+    td button.mismatch,
+    .tag.mismatch {
+      background: var(--mismatch-bg);
+    }
+    td button.review,
+    .tag.review {
+      background: var(--review-bg);
+    }
+    td button:hover {
+      box-shadow: inset 0 0 0 2px currentColor;
+    }
+    td button[aria-pressed="true"] {
+      outline: 2px solid var(--dark);
+      outline-offset: 0;
+    }
+    td button:focus-visible {
+      outline: 3px solid #4363db;
+    }
+    .paging {
+      font-size: 12px;
+      margin-top: 9px;
+      color: var(--muted);
+    }
+    .paging button {
+      font: 18px var(--mono);
+      padding: 3px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    #download {
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    #download:hover {
+      background: var(--soft);
+    }
+    .detail .label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      color: #a9cdc1;
+      letter-spacing: 0.11em;
+    }
+    .tag {
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 650;
+      border-radius: 6px;
+      display: inline-block;
+    }
+    #path {
+      font-size: 18px;
+      letter-spacing: -0.35px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .math {
+      align-items: stretch;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .eq {
+      gap: 4px;
+      background: #203c38;
+      flex: 1;
+      min-width: 80px;
+      border-radius: 9px;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 12px 11px;
+    }
+    .eq strong {
+      font: 600 clamp(13px, 1.35vw, 17px) var(--mono);
+      overflow-wrap: anywhere;
+      max-width: 100%;
+    }
+    .eq small {
+      color: #bcd7cf;
+      font-size: 12px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .eq.warn {
+      background: #563c32;
+    }
+    .eq.warn strong {
+      color: #ffbca5;
+    }
+    #diagnosis {
+      font-size: 15px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    .finding {
+      border-top: 1px solid #ffffff29;
+      padding-top: 13px;
+      margin-top: 8px;
+    }
+    .finding:first-child {
+      margin-top: 0;
+    }
+    .finding b {
+      display: block;
+      font-size: 15px;
+      color: #98e5c5;
+      margin-bottom: 4px;
+    }
+    .finding b.warn {
+      color: #ffbb96;
+    }
+    .finding p {
+      color: #d5e8e2;
+      font-size: 14px;
+    }
+    .detail details {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #c8dfd8;
+    }
+    summary {
+      font-weight: 600;
+      cursor: pointer;
+    }
+    pre {
+      font: 12px/1.6 var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 290px;
+      overflow: auto;
+      user-select: text;
+    }
+    #extra {
+      margin-top: 16px;
+      padding: 16px 22px;
+    }
+    #extra h2 {
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+    #extra p {
+      font-size: 14px;
+      margin-top: 6px;
+      overflow-wrap: anywhere;
+    }
+    #extra details {
+      margin-top: 12px;
+    }
+    #extra .tag {
+      margin-right: 9px;
+    }
+    footer {
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--muted);
+      padding: 22px 0;
+    }
+    footer a {
+      font-weight: 600;
+    }
+    @media (max-width: 930px) {
+      body {
+        padding: 0 20px 20px;
+      }
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .pick {
+        padding: 12px;
+        gap: 8px;
+      }
+      .pick .badge {
+        width: 32px;
+        height: 32px;
+      }
+      .pick .plus {
+        display: none;
+      }
+      .detail {
+        padding: 20px;
+      }
+      .eq strong {
+        font-size: 16px;
+      }
+      .sheet {
+        padding: 18px;
+      }
+    }
+    @media (max-width: 660px) {
+      body {
+        padding: 0 13px 16px;
+      }
+      header {
+        height: 64px;
+      }
+      nav {
+        gap: 12px;
+        font-size: 13px;
+      }
+      .logo {
+        font-size: 18px;
+        gap: 6px;
+      }
+      .logo svg {
+        width: 28px;
+        height: 28px;
+      }
+      nav .button {
+        font-size: 12px;
+        padding: 8px;
+      }
+      .titlebar {
+        margin: 20px 0 17px;
+        gap: 7px;
+      }
+      .titlebar p {
+        font-size: 14px;
+      }
+      .inputs {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+      .pick {
+        padding: 8px 13px;
+        gap: 12px;
+      }
+      .pick strong {
+        font-size: 14px;
+      }
+      .pick small {
+        margin-top: 0;
+      }
+      .pick .plus {
+        display: block;
+      }
+      .fileFoot {
+        gap: 9px;
+        margin: 12px 0;
+      }
+      .stats {
+        gap: 10px;
+      }
+      .stats span {
+        font-size: 12px;
+        gap: 4px;
+      }
+      .stats b {
+        font-size: 18px;
+      }
+      .stats span:before {
+        width: 7px;
+        height: 7px;
+      }
+      .sheet,
+      .detail {
+        padding: 14px;
+        border-radius: 13px;
+      }
+      .workspace {
+        gap: 12px;
+      }
+      .filters {
+        gap: 6px;
+      }
+      .filters select,
+      .filters input {
+        font-size: 13px;
+        padding: 8px;
+      }
+      th {
+        font-size: 11px;
+        max-width: 86px;
+      }
+      td {
+        min-width: 51px;
+      }
+      td button {
+        font-size: 11px;
+        padding: 4px 3px;
+      }
+      table {
+        border-spacing: 3px;
+      }
+      th {
+        padding: 3px;
+      }
+      th:first-child {
+        min-width: 34px;
+      }
+      .math {
+        gap: 6px;
+      }
+      .eq {
+        min-width: 76px;
+        padding: 10px 7px;
+      }
+      .eq strong {
+        font-size: 13px;
+      }
+      #path {
+        font-size: 16px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      .switch button {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+    }
+    @media (max-width: 375px) {
+      nav .button {
+        display: none;
+      }
+      #download {
+        font-size: 12px;
+      }
+      .stats {
+        gap: 8px;
+      }
+    }
+  </style>
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="#182d28" />
+        <path d="M8 8h6v20H8zM17 8h11v6H17zM17 17h11v11H17z" fill="#9ae4c1" />
+        <rect x="20" y="20" width="5" height="5" fill="#182d28" /></svg
+      >LoRA Fit Map
+    </div>
+    <nav>
+      <a href="https://github.com/abdallah-mosulhy/lora-fit-map">GitHub ↗</a
+      ><a
+        class="button"
+        href="https://github.com/abdallah-mosulhy/lora-fit-map/releases/download/v1.0.0/lora-fit-map.html"
+        >Offline HTML ↓</a
+      >
+    </nav>
+  </header>
+  <main>
+    <div class="titlebar">
+      <div>
+        <h1>Will this adapter fit?</h1>
+        <p>Compare PEFT LoRA matrix shapes with a local Safetensors model.</p>
+      </div>
+      <span class="local">Local only · No uploads</span>
+    </div>
+    <div class="inputs" id="inputs"></div>
+    <div class="fileFoot">
+      <div class="switch" aria-label="Example data">
+        <button id="broken" aria-pressed="true">Mixed example</button>
+        <button id="correct" aria-pressed="false">Matching example</button>
+      </div>
+      <button id="reset" hidden>Clear files</button><span id="source" role="status"></span>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div id="waiting" hidden></div>
+    <section id="results" hidden>
+      <div class="workspace">
+        <div class="sheet">
+          <div class="line">
+            <h2>Projection map</h2>
+            <button id="download">Save JSON ↓</button>
+          </div>
+          <div class="stats" id="stats"></div>
+          <div class="filters">
+            <input
+              id="search"
+              type="search"
+              aria-label="Filter module names"
+              placeholder="Find a module…"
+            /><select id="filter" aria-label="Filter by result">
+              <option value="all">All pairs</option>
+              <option value="flagged">Flagged only</option>
+              <option value="mismatch">Mismatch</option>
+              <option value="review">Review</option>
+              <option value="fit">Shape fit</option>
+            </select>
+          </div>
+          <div id="grid"></div>
+          <div class="paging">
+            <span id="count"></span>
+            <div class="actions" id="pages">
+              <button id="prev" aria-label="Previous rows">←</button
+              ><button id="next" aria-label="Next rows">→</button>
+            </div>
+          </div>
+        </div>
+        <aside class="detail" id="detail">
+          <div class="headrow">
+            <span class="label">Selected projection</span><span id="state" class="tag"></span>
+          </div>
+          <h2 class="mono" id="path"></h2>
+          <div class="math" id="math"></div>
+          <div id="diagnosis" aria-live="polite"></div>
+          <details id="evidence">
+            <summary>Inspect keys and rank rules</summary>
+            <pre id="raw"></pre>
+          </details>
+        </aside>
+      </div>
+      <div id="extra" class="extra"></div>
+    </section>
+  </main>
+  <footer>
+    <span>Header shapes only. A match cannot confirm model behavior or loader support.</span>
+    <a href="https://github.com/abdallah-mosulhy/lora-fit-map#limits">Scope and limits ↗</a>
+  </footer>
+  <noscript>Enable JavaScript for local inspection.</noscript>
+  <script>
+
+"use strict";
+(()=>{
+// Read only the prefix and declared header from a local Blob or a range reader.
+const MAX_HEADER = 16 * 1024 * 1024;
+const sizes = new Map(
+  Object.entries({
+    BOOL: 1,
+    I8: 1,
+    U8: 1,
+    F8_E4M3: 1,
+    F8_E5M2: 1,
+    F8_E8M0: 1,
+    I16: 2,
+    U16: 2,
+    F16: 2,
+    BF16: 2,
+    I32: 4,
+    U32: 4,
+    F32: 4,
+    I64: 8,
+    U64: 8,
+    F64: 8,
+    C64: 8,
+  }),
+);
+const uint = (n) => Number.isSafeInteger(n) && n >= 0;
+
+// JSON.parse keeps only the final occurrence of a key. Check decoded object
+// member names first, including escape-equivalent names. Grammar is checked
+// by JSON.parse, and no weight bytes enter this parser.
+function rejectDuplicates(text) {
+  const stack = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "{") {
+      if (stack.length >= 64) throw Error("JSON nesting limit");
+      stack.push(new Set());
+    }
+    if (ch === "}") stack.pop();
+    if (ch !== '"') continue;
+    const start = i;
+    for (i++; i < text.length && text[i] !== '"'; i++) {
+      if (text[i] === "\\") i++;
+    }
+    let next = i + 1;
+    while (next < text.length && /\s/.test(text[next])) next++;
+    if (text[next] !== ":") continue;
+    const key = JSON.parse(text.slice(start, i + 1));
+    const keys = stack.at(-1);
+    if (keys.has(key)) throw Error("Duplicate header key");
+    keys.add(key);
+  }
+}
+
+async function readHeader(size, read) {
+  if (!uint(size) || size < 10) throw Error("Missing safetensors header");
+  const prefix = await read(0, 8);
+  if (!(prefix instanceof Uint8Array) || prefix.byteLength !== 8) throw Error("Short prefix read");
+  const length = Number(new DataView(prefix.buffer, prefix.byteOffset, 8).getBigUint64(0, true));
+  if (!uint(length) || length < 2 || length > MAX_HEADER || length > size - 8)
+    throw Error("Invalid header length or over 16 MiB");
+  const bytes = await read(8, length);
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength !== length || bytes[0] !== 123)
+    throw Error("Invalid header bytes");
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  const object = JSON.parse(text);
+  rejectDuplicates(text);
+  const tensors = new Map();
+  const intervals = [];
+  for (const [name, tensor] of Object.entries(object)) {
+    if (name === "__metadata__") {
+      if (
+        !tensor ||
+        typeof tensor !== "object" ||
+        Array.isArray(tensor) ||
+        !Object.values(tensor).every((v) => typeof v === "string")
+      )
+        throw Error("Invalid metadata");
+      continue;
+    }
+    if (!name || name.length > 2048 || tensors.size >= 100000)
+      throw Error("Invalid tensor name or too many tensors");
+    const { shape, dtype, data_offsets: range } = tensor ?? {};
+    if (!Array.isArray(shape) || !shape.every(uint) || shape.length > 32)
+      throw Error("Invalid tensor shape");
+    if (!Array.isArray(range) || range.length !== 2 || !range.every(uint) || range[0] > range[1])
+      throw Error("Invalid data offsets");
+    if (!sizes.has(dtype))
+      throw Error(
+        "Unsupported tensor dtype: " + (typeof dtype === "string" ? dtype.slice(0, 32) : "?"),
+      );
+    const expected = shape.reduce((acc, value) => acc * value, sizes.get(dtype));
+    if (!uint(expected) || expected !== range[1] - range[0])
+      throw Error("Shape disagrees with byte count");
+    intervals.push(range);
+    tensors.set(name, { shape, dtype });
+  }
+  intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let cursor = 0;
+  for (const [start, end] of intervals) {
+    if (start !== cursor) throw Error("Overlapping regions or gap");
+    cursor = end;
+  }
+  if (cursor !== size - length - 8) throw Error("Unexpected weight region length");
+  return { tensors, bytesRead: 8 + length };
+}
+
+const readBlob = (blob) =>
+  readHeader(
+    blob.size,
+    async (offset, length) =>
+      new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer()),
+  );
+
+// Conventional, dense PyTorch linear layers only. No coercion or transposition.
+function checkLinear(a, b, weight) {
+  const issues = [];
+  if (!a) issues.push("missing-a");
+  if (!b) issues.push("missing-b");
+  if (!weight) issues.push("missing-weight");
+  for (const [key, tensor] of Object.entries({ a, b, weight })) {
+    if (!tensor) continue;
+    if (tensor.shape.length !== 2 || !tensor.shape.every((dim) => dim > 0))
+      issues.push(key + "-layout");
+    if (!["F16", "BF16", "F32", "F64"].includes(tensor.dtype)) issues.push(key + "-dtype");
+  }
+  const matrix = (tensor) => tensor?.shape.length === 2 && tensor.shape.every((dim) => dim > 0);
+  if (matrix(a) && matrix(b) && a.shape[0] !== b.shape[1]) issues.push("rank");
+  if (matrix(weight) && matrix(a) && weight.shape[1] !== a.shape[1]) issues.push("input");
+  if (matrix(weight) && matrix(b) && weight.shape[0] !== b.shape[0]) issues.push("output");
+  return {
+    issues,
+    rank: matrix(a) && matrix(b) && a.shape[0] === b.shape[1] ? a.shape[0] : null,
+    implied: matrix(a) && matrix(b) ? [b.shape[0], a.shape[1]] : null,
+  };
+}
+
+const prefix = "base_model.model.";
+const keyOrder = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const object = (v) => v && typeof v === "object" && !Array.isArray(v);
+const positive = (value) => Number.isSafeInteger(value) && value > 0;
+const MAX_CONFIG = 1024 * 1024;
+const MAX_TOTAL = 64 * 1024 * 1024;
+
+function parseConfig(text) {
+  if (typeof text !== "string" || text.length > MAX_CONFIG) throw Error("Config exceeds 1 MiB");
+  const config = JSON.parse(text);
+  if (!object(config)) throw Error("Expected an adapter configuration object");
+  rejectDuplicates(text);
+  return config;
+}
+
+function rankRules(config, warnings) {
+  if (!config) return null;
+  if (!object(config)) throw Error("Expected adapter_config.json");
+  if (config.peft_type !== undefined && config.peft_type !== "LORA")
+    throw Error("Only PEFT LORA is supported");
+  if (
+    config.fan_in_fan_out ||
+    config.use_dora ||
+    config.use_qalora ||
+    config.target_parameters?.length
+  )
+    throw Error("Unsupported adapter layout. Use standard dense linear LoRA.");
+  if (!positive(config.r)) throw Error("Expected a positive integer r in adapter_config.json");
+  if (config.rank_pattern != null && !object(config.rank_pattern))
+    throw Error("Invalid rank_pattern");
+  const rules = Object.entries(config.rank_pattern ?? {});
+  if (rules.length > 256) throw Error("Too many rank rules (limit 256)");
+  const compiled = [];
+  for (const [pattern, value] of rules) {
+    if (!positive(value)) throw Error("Invalid rank_pattern value");
+    // No config-supplied regex execution. Interpret only fixed-width names,
+    // escaped periods and single-character dots at a component boundary.
+    if (pattern.length > 256 || !/^(?:[A-Za-z0-9_.-]|\\\.)+$/.test(pattern)) {
+      warnings.push("rank-pattern-unsupported");
+      return null;
+    }
+    const tokens = pattern.match(/\\\.|./g);
+    compiled.push({ pattern, value, tokens, hits: 0 });
+  }
+  return { fallback: config.r, compiled };
+}
+function expected(name, rules) {
+  const matching = [];
+  for (const rule of rules.compiled) {
+    const at = name.length - rule.tokens.length;
+    if (at < 0 || (at > 0 && name[at - 1] !== ".")) continue;
+    if (
+      rule.tokens.every((x, i) =>
+        x === "." ? !/[\r\n]/.test(name[at + i]) : name[at + i] === (x === "\\." ? "." : x),
+      )
+    ) {
+      rule.hits++;
+      matching.push({ pattern: rule.pattern, rank: rule.value });
+    }
+  }
+  const values = [...new Set(matching.map((x) => x.rank))];
+  return {
+    rank: values.length === 0 ? rules.fallback : values.length === 1 ? values[0] : null,
+    matching,
+  };
+}
+
+function checkShardNames(names) {
+  if (!names.length || names.length > 512) throw Error("Pick 1 to 512 base files");
+  if (new Set(names).size !== names.length) throw Error("Duplicate base filenames");
+  const parts = names.map((n) => /^(.*)-(\d{5})-of-(\d{5})\.safetensors$/.exec(n));
+  if (!parts.some(Boolean)) return false;
+  const first = parts.find(Boolean);
+  if (
+    parts.some((p) => !p || p[1] !== first[1] || p[3] !== first[3] || +p[2] < 1 || +p[2] > +p[3]) ||
+    names.length !== +first[3]
+  )
+    throw Error("Incomplete or mixed numbered base shards. Select every file from one model.");
+  return true;
+}
+
+function indexWeights(shards) {
+  const base = new Map();
+  for (const [number, shard] of shards.entries()) {
+    for (const [name, tensor] of shard.tensors) {
+      if (base.has(name)) throw Error("Duplicate tensor name across base files: " + name);
+      if (base.size >= 250000) throw Error("Base exceeds 250,000 tensors");
+      base.set(name, { ...tensor, shard: number + 1, key: name });
+    }
+  }
+  if (!base.size) throw Error("No base tensors");
+  return base;
+}
+
+function bind(raw, base) {
+  const names = [raw];
+  if (raw.startsWith(prefix)) names.push(raw.slice(prefix.length));
+  const candidates = names.map((n) => n + ".weight").filter((k) => base.has(k));
+  if (candidates.length === 1) return { weight: base.get(candidates[0]), candidates };
+  return { weight: null, candidates };
+}
+
+function splitAdapter(tensors) {
+  const groups = new Map(),
+    extras = [],
+    unknown = [];
+  for (const [key, tensor] of tensors) {
+    const hit = /^(.+)\.lora_([AB])(?:\.([^.]+))?\.weight$/.exec(key);
+    if (hit) {
+      const [, raw, side, slot = ""] = hit;
+      const id = JSON.stringify([raw, slot]);
+      const pair = groups.get(id) ?? { raw, slot };
+      pair[side] = { key, ...tensor };
+      groups.set(id, pair);
+      continue;
+    }
+    const stored = /^(.+)\.modules_to_save\.[^.]+\.weight$/.exec(key);
+    const common = /^((?:.*\.)?(?:lm_head|embed_tokens|word_embeddings|wte))\.weight$/.exec(key);
+    if (stored || common) extras.push({ raw: (stored || common)[1], key, ...tensor });
+    else unknown.push(key);
+  }
+  return { groups: [...groups.values()], extras, unknown: unknown.sort(keyOrder) };
+}
+
+function status(issues) {
+  if (!issues.length) return "fit";
+  if (
+    issues.some(
+      (s) =>
+        s.endsWith("-layout") ||
+        s.endsWith("-dtype") ||
+        s === "ambiguous" ||
+        s === "overlap" ||
+        s === "duplicate-target",
+    )
+  )
+    return "review";
+  return "mismatch";
+}
+
+function inspect(adapter, shards, config = null) {
+  const numbered = checkShardNames(shards.map((s) => s.name));
+  const bytesRead = [adapter, ...shards].reduce((n, s) => n + s.bytesRead, 0);
+  if (bytesRead > MAX_TOTAL) throw Error("Combined headers exceed 64 MiB");
+  const base = indexWeights(shards);
+  const { groups, extras, unknown } = splitAdapter(adapter.tensors);
+  const warnings = [];
+  if (!numbered && shards.length > 1) warnings.push("unnumbered-shards");
+  if (groups.length > 25000) throw Error("Adapter exceeds 25,000 linear groups");
+  if (!groups.length) warnings.push("no-linear-pairs");
+  if (unknown.length) warnings.push("unmodeled-keys");
+  if (new Set(groups.map((g) => g.slot)).size > 1) warnings.push("multiple-slots");
+  const rules = rankRules(config, warnings);
+  const targets = config?.target_modules;
+  let targetSet = null;
+  if (
+    Array.isArray(targets) &&
+    targets.length &&
+    targets.length <= 256 &&
+    targets.every((t) => typeof t === "string" && t.length > 0 && t.length <= 256)
+  ) {
+    targetSet = new Set(targets);
+  } else if (targets != null) warnings.push("target-list-unsupported");
+  const seenTargets = new Set();
+  const rows = [];
+  const bound = new Map();
+  for (const { raw, slot, A, B } of groups) {
+    const { weight, candidates } = bind(raw, base);
+    const name = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+    const check = checkLinear(A, B, weight);
+    const issues = check.issues.map((s) =>
+      s === "missing-weight" && candidates.length > 1 ? "ambiguous" : s,
+    );
+    const configured = rules ? expected(name, rules) : null;
+    if (configured) {
+      if (configured.rank === null) issues.push("overlap");
+      else if (check.rank !== null && configured.rank !== check.rank) issues.push("config-rank");
+    }
+    const selected = targetSet
+      ? [...targetSet].filter((t) => name === t || name.endsWith("." + t))
+      : null;
+    if (selected) {
+      if (!selected.length) issues.push("outside-targets");
+      for (const t of selected) seenTargets.add(t);
+    }
+    const row = {
+      name,
+      slot,
+      selected,
+      A: A ?? null,
+      B: B ?? null,
+      weight,
+      candidates,
+      ...check,
+      issues,
+      configured,
+    };
+    if (weight) {
+      const id = JSON.stringify([weight.key, slot]);
+      if (bound.has(id)) {
+        const prev = bound.get(id);
+        if (!prev.issues.includes("duplicate-target")) prev.issues.push("duplicate-target");
+        row.issues.push("duplicate-target");
+      } else bound.set(id, row);
+    }
+    rows.push(row);
+  }
+  rows.sort((a, b) => keyOrder(a.name, b.name) || keyOrder(a.slot, b.slot));
+  for (const row of rows) row.status = status(row.issues);
+  const saved = extras.map((tensor) => {
+    const { weight, candidates } = bind(tensor.raw, base);
+    const issues = [];
+    if (!weight) issues.push(candidates.length ? "ambiguous" : "missing-weight");
+    else if (weight.shape.length !== 2 || tensor.shape.length !== 2) issues.push("saved-layout");
+    else if (weight.shape[1] === tensor.shape[1] && weight.shape[0] !== tensor.shape[0])
+      issues.push("rows");
+    else if (weight.shape[1] !== tensor.shape[1]) issues.push("saved-width");
+    return { tensor, weight, candidates, issues, status: status(issues) };
+  });
+  const unusedTargets = targetSet ? [...targetSet].filter((t) => !seenTargets.has(t)) : [];
+  if (unusedTargets.length) warnings.push("unused-targets");
+  const unusedRules = rules ? rules.compiled.filter((r) => !r.hits).map((r) => r.pattern) : [];
+  if (unusedRules.length) warnings.push("unused-rank-pattern");
+  const summary = { fit: 0, review: 0, mismatch: 0 };
+  for (const row of rows) summary[row.status]++;
+  const clean =
+    !warnings.length &&
+    rows.length > 0 &&
+    rows.every((r) => r.status === "fit") &&
+    saved.every((t) => t.status === "fit");
+  return {
+    version: 1,
+    clean,
+    summary,
+    rows,
+    saved,
+    unknown,
+    warnings,
+    unusedRules,
+    unusedTargets,
+    inputs: {
+      files: shards.length + 1,
+      numbered,
+      bytesRead,
+      baseTensors: base.size,
+      adapterTensors: adapter.tensors.size,
+      rankCheck: rules ? "checked" : config ? "unsupported" : "omitted",
+    },
+  };
+}
+
+// Deliberately tiny matrices. Files contain zeros and have no model behavior.
+function fixtureBytes(entries) {
+  const header = Object.create(null);
+  let offset = 0;
+  for (const [name, shape] of entries) {
+    const end = offset + shape.reduce((a, v) => a * v, 4);
+    header[name] = { dtype: "F32", shape, data_offsets: [offset, end] };
+    offset = end;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(header));
+  const padded = Math.ceil(bytes.length / 8) * 8;
+  const out = new Uint8Array(8 + padded + offset);
+  new DataView(out.buffer).setBigUint64(0, BigInt(padded), true);
+  out.fill(32, 8, 8 + padded);
+  out.set(bytes, 8);
+  return out;
+}
+
+function sample(fixed = false) {
+  const base = [],
+    adapter = [];
+  const config = {
+    peft_type: "LORA",
+    r: 4,
+    rank_pattern: { "model.layers.3.self_attn.v_proj": 2 },
+    target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"],
+  };
+  if (!fixed) config.rank_pattern.v_proj = 4;
+  for (let i = 0; i < 6; i++) {
+    for (const label of config.target_modules) {
+      const root = "model.layers." + i + ".self_attn." + label;
+      const key = "base_model.model." + root;
+      const output = label === "k_proj" || label === "v_proj" ? 16 : 32;
+      const rank = i === 3 && label === "v_proj" ? 2 : 4;
+      if (fixed || i !== 4 || label !== "o_proj") base.push([root + ".weight", [output, 32]]);
+      adapter.push([
+        key + ".lora_A.weight",
+        [rank, !fixed && label === "k_proj" && i === 1 ? 24 : 32],
+      ]);
+      adapter.push([
+        key + ".lora_B.weight",
+        [output, !fixed && label === "q_proj" && i === 2 ? 8 : rank],
+      ]);
+    }
+  }
+  base.push(["model.embed_tokens.weight", [100, 32]]);
+  adapter.push(["base_model.model.model.embed_tokens.weight", [fixed ? 100 : 104, 32]]);
+  return { base: fixtureBytes(base), adapter: fixtureBytes(adapter), config };
+}
+
+const $ = (id) => document.getElementById(id);
+function el(tag, text, cls) {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  if (cls) element.className = cls;
+  return element;
+}
+const title = { fit: "Shape fit", review: "Review", mismatch: "Mismatch" };
+const fmt = (t) => (t ? t.shape.join(" × ") : "—");
+const sources = {
+  adapter: ["LoRA adapter", "One .safetensors file", "M5 5h14v5H5zM5 14h14v5H5z"],
+  base: ["Base model", "All .safetensors shards", "M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"],
+  config: [
+    "Rank config · optional",
+    "adapter_config.json",
+    "M9 4H6v6l-3 2 3 2v6h3M15 4h3v6l3 2-3 2v6h-3",
+  ],
+};
+let epoch = 0,
+  report = null,
+  selected = null,
+  page = 0;
+const chosen = { adapter: [], base: [], config: [] };
+const fileLabels = {};
+function describeFile(id) {
+  const { pick, label, plus } = fileLabels[id],
+    files = chosen[id];
+  pick.classList.toggle("ready", !!files.length);
+  label.textContent =
+    files.length > 1 ? files.length + " base files" : (files[0]?.name ?? sources[id][1]);
+  plus.textContent = files.length ? "✓" : "+";
+}
+for (const [id, [label, desc, d]] of Object.entries(sources)) {
+  const pick = el("label", null, "pick");
+  const icon = el("span", null, "badge");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const shape = document.createElementNS(svg.namespaceURI, "path");
+  shape.setAttribute("d", d);
+  svg.append(shape);
+  icon.append(svg);
+  const name = el("span", null, "name"),
+    hint = el("small", desc);
+  name.append(el("strong", label), hint);
+  const input = el("input"),
+    plus = el("span", "+", "plus");
+  input.type = "file";
+  input.id = id;
+  input.multiple = id === "base";
+  input.setAttribute("aria-label", label);
+  input.accept = id === "config" ? ".json" : ".safetensors";
+  pick.append(icon, name, plus, input);
+  $("inputs").append(pick);
+  fileLabels[id] = { pick, label: hint, plus };
+  function choose(files) {
+    if (!files.length) return;
+    chosen[id] = [...files];
+    input.value = "";
+    describeFile(id);
+    start(false);
+  }
+  input.onchange = () => choose(input.files);
+  pick.ondragover = (e) => {
+    e.preventDefault();
+    pick.classList.add("over");
+  };
+  pick.ondragleave = () => pick.classList.remove("over");
+  pick.ondrop = (e) => {
+    e.preventDefault();
+    pick.classList.remove("over");
+    choose(e.dataTransfer.files);
+  };
+}
+
+async function analyzeFiles(files, job) {
+  const { adapter, base, config } = files;
+  if (adapter.length !== 1 || config.length > 1)
+    throw Error("Choose one adapter and at most one config file.");
+  if (config[0]?.size > MAX_CONFIG) throw Error("Config exceeds 1 MiB.");
+  checkShardNames(base.map((f) => f.name));
+  const a = await readBlob(adapter[0]);
+  let bytes = a.bytesRead;
+  const shards = [];
+  for (const [i, file] of base.entries()) {
+    if (job !== epoch) return;
+    $("source").textContent = "Reading base header " + (i + 1) + " / " + base.length;
+    const part = await readBlob(file);
+    bytes += part.bytesRead;
+    if (bytes > MAX_TOTAL) throw Error("Combined headers exceed 64 MiB");
+    shards.push({ name: file.name, ...part });
+  }
+  const cfg = config[0]
+    ? parseConfig(new TextDecoder("utf-8", { fatal: true }).decode(await config[0].arrayBuffer()))
+    : null;
+  return inspect(a, shards, cfg);
+}
+
+async function start(example, fixed = false) {
+  const job = ++epoch;
+  report = selected = null;
+  $("results").hidden = $("error").hidden = $("waiting").hidden = true;
+  $("source").textContent = "";
+  $("filter").value = "all";
+  $("search").value = "";
+  $("broken").setAttribute("aria-pressed", String(example && !fixed));
+  $("correct").setAttribute("aria-pressed", String(example && fixed));
+  $("reset").hidden = example;
+  if (example) {
+    for (const id of Object.keys(sources)) {
+      chosen[id] = [];
+      describeFile(id);
+    }
+  } else if (!chosen.adapter.length || !chosen.base.length) {
+    $("waiting").textContent =
+      "Select both the adapter and the base files to inspect your model. The config is optional.";
+    $("waiting").hidden = false;
+    return;
+  }
+  try {
+    let files = { ...chosen };
+    if (example) {
+      const demo = sample(fixed);
+      files = {
+        adapter: [new File([demo.adapter], "adapter_model.safetensors")],
+        base: [new File([demo.base], "model.safetensors")],
+        config: [new File([JSON.stringify(demo.config)], "adapter_config.json")],
+      };
+    }
+    const result = await analyzeFiles(files, job);
+    if (job !== epoch) return;
+    report = result;
+    $("source").textContent =
+      (example ? "Synthetic example" : "Local files") +
+      " · " +
+      report.inputs.bytesRead.toLocaleString("en-US") +
+      " header bytes · " +
+      report.inputs.files +
+      " tensor files";
+    $("stats").replaceChildren();
+    for (const [key, label] of [
+      ["fit", "shape fit"],
+      ["mismatch", "mismatch"],
+      ["review", "review"],
+    ]) {
+      const stat = el("span", null, key);
+      stat.append(el("b", report.summary[key]), document.createTextNode(label));
+      $("stats").append(stat);
+    }
+    $("results").hidden = false;
+    $("evidence").open = false;
+    extras();
+    refresh();
+  } catch (err) {
+    if (job !== epoch) return;
+    report = null;
+    $("results").hidden = true;
+    $("source").textContent = "No result";
+    $("error").textContent = "Inspection stopped. " + err.message;
+    $("error").hidden = false;
+  }
+}
+
+function locationFor(row) {
+  const match = /^(.*?)(?:^|\.)(\d+)\.(.+)$/.exec(row.name);
+  const slot = row.slot ? " · " + row.slot : "";
+  if (match) return [match[1], match[2], match[3] + slot];
+  return [row.name, "", "matrix" + slot];
+}
+function group(rows) {
+  const grouped = new Map(),
+    cols = new Set(),
+    prefixes = new Set();
+  for (const row of rows) {
+    const [prefix, idx, col] = locationFor(row);
+    const key = JSON.stringify([prefix, idx]);
+    if (!grouped.has(key)) grouped.set(key, { prefix, idx, cells: new Map() });
+    const unit = grouped.get(key);
+    if (unit.cells.has(col)) return flat(rows);
+    unit.cells.set(col, row);
+    prefixes.add(prefix);
+    cols.add(col);
+    if (cols.size > 12) return flat(rows);
+  }
+  const groupedNames = [...cols];
+  const common = groupedNames.length > 1 ? groupedNames[0].split(".").slice(0, -1) : [];
+  while (common.length && !groupedNames.every((n) => n.startsWith(common.join(".") + ".")))
+    common.pop();
+  const simplify = (key) => (common.length ? key.slice(common.join(".").length + 1) : key);
+  const order = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"];
+  const sortValue = (k) => (order.includes(simplify(k)) ? order.indexOf(simplify(k)) : 100);
+  const columns = groupedNames.sort((a, b) => sortValue(a) - sortValue(b) || a.localeCompare(b));
+  const groups = [...grouped.values()].sort(
+    (a, b) => a.prefix.localeCompare(b.prefix) || Number(a.idx) - Number(b.idx),
+  );
+  for (const g of groups)
+    g.label =
+      g.idx && prefixes.size === 1
+        ? "L" + g.idx.padStart(2, "0")
+        : g.prefix + (g.idx ? "." + g.idx : "");
+  return { columns, groups, simplify };
+}
+function flat(rows) {
+  return {
+    columns: ["pair"],
+    groups: rows.map((row) => ({
+      label: row.name + (row.slot ? " · " + row.slot : ""),
+      cells: new Map([["pair", row]]),
+    })),
+    simplify: (k) => k,
+  };
+}
+const shortIssues = {
+  "missing-weight": "base",
+  "missing-a": "no A",
+  "missing-b": "no B",
+  overlap: "rules",
+  ambiguous: "multi",
+  "config-rank": "cfg",
+  "outside-targets": "scope",
+  "duplicate-target": "twice",
+};
+function refresh(next = 0) {
+  if (!report) return;
+  page = next;
+  const term = $("search").value.trim().toLowerCase();
+  const mode = $("filter").value;
+  const rows = report.rows.filter(
+    (r) =>
+      (mode === "all" || mode === r.status || (mode === "flagged" && r.status !== "fit")) &&
+      (r.name + " " + r.slot + " " + r.issues.join(" ")).toLowerCase().includes(term),
+  );
+  const { groups, columns, simplify } = group(rows);
+  const current = groups.slice(12 * page, 12 * (page + 1));
+  const visible = current.flatMap((g) => [...g.cells.values()]);
+  if (!visible.includes(selected)) selected = visible.find((r) => r.issues.length) || visible[0];
+  $("pages").hidden = groups.length <= 12;
+  $("prev").disabled = page === 0;
+  $("next").disabled = groups.length <= 12 * (page + 1);
+  $("count").textContent =
+    rows.length +
+    " of " +
+    report.rows.length +
+    " pairs · " +
+    (groups.length > 12
+      ? "Page " + (page + 1) + " of " + Math.ceil(groups.length / 12)
+      : "Select a cell for details");
+  const grid = $("grid");
+  grid.replaceChildren();
+  $("detail").hidden = !visible.length;
+  if (!visible.length) {
+    grid.append(
+      el(
+        "p",
+        report.rows.length ? "No matching modules." : "No supported linear LoRA pairs found.",
+        "note",
+      ),
+    );
+    return;
+  }
+  const table = el("table"),
+    line = el("tr");
+  line.append(el("th", current.every((g) => g.idx) ? "Layer" : "Module"));
+  for (const col of columns) line.append(el("th", simplify(col)));
+  table.append(line);
+  for (const g of current) {
+    const tr = el("tr"),
+      th = el("th", g.label);
+    th.scope = "row";
+    tr.append(th);
+    for (const col of columns) {
+      const row = g.cells.get(col),
+        td = el("td");
+      if (row) {
+        const first = row.issues[0];
+        const caption = first ? shortIssues[first] || first.split("-").at(-1).slice(0,5) : "r" + row.rank;
+        const btn = el(
+          "button",
+          (row.status === "fit" ? "✓ " : row.status === "review" ? "? " : "× ") + caption,
+          row.status,
+        );
+        btn.title =
+          row.name + " " + row.slot + " · " + title[row.status] + " " + row.issues.join(", ");
+        btn.setAttribute("aria-label", btn.title);
+        btn.setAttribute("aria-pressed", String(row === selected));
+        btn.onclick = () => {
+          selected = row;
+          for (const b of table.querySelectorAll("button"))
+            b.setAttribute("aria-pressed", String(b === btn));
+          details(row);
+          if (matchMedia("(max-width: 930px)").matches)
+            $("detail").scrollIntoView({ block: "nearest" });
+        };
+        td.append(btn);
+      } else td.textContent = "·";
+      tr.append(td);
+    }
+    table.append(tr);
+  }
+  grid.append(table);
+  details(selected);
+}
+
+function details(r) {
+  $("path").textContent = r.name + (r.slot ? " · " + r.slot : "");
+  $("state").className = "tag " + r.status;
+  $("state").textContent = title[r.status];
+  $("raw").textContent = JSON.stringify(r, null, 2);
+  $("math").replaceChildren();
+  for (const [label, tensor, keys] of [
+    ["B · out × r", r.B, ["missing-b", "rank", "output", "b-layout", "b-dtype"]],
+    ["A · r × in", r.A, ["missing-a", "rank", "input", "a-layout", "a-dtype"]],
+    [
+      "Base",
+      r.weight,
+      ["input", "output", "missing-weight", "weight-layout", "weight-dtype", "ambiguous"],
+    ],
+  ]) {
+    const box = el("div", null, "eq" + (keys.some((k) => r.issues.includes(k)) ? " warn" : ""));
+    box.append(
+      el("small", label),
+      el("strong", fmt(tensor)),
+      el(
+        "small",
+        tensor ? tensor.dtype + (tensor.shard ? " · shard " + tensor.shard : "") : "unresolved",
+      ),
+    );
+    $("math").append(box);
+  }
+  const messages = {
+    input: [
+      "Input width differs",
+      "A expects " +
+        r.A?.shape[1] +
+        " features. The base provides " +
+        r.weight?.shape[1] +
+        ". Check the exact base model and projection.",
+    ],
+    output: [
+      "Output width differs",
+      "B produces " +
+        r.B?.shape[0] +
+        " outputs. The base expects " +
+        r.weight?.shape[0] +
+        ". Check the projection dimensions.",
+    ],
+    rank: [
+      "A and B disagree on rank",
+      "A has " +
+        r.A?.shape[0] +
+        " rows. B has " +
+        r.B?.shape[1] +
+        " columns. The two factors cannot multiply.",
+    ],
+    "missing-a": [
+      "Missing A factor",
+      "Check that both halves were exported under the same adapter name.",
+    ],
+    "missing-b": [
+      "Missing B factor",
+      "Check that both halves were exported under the same adapter name.",
+    ],
+    "missing-weight": [
+      "No matching base weight",
+      "Check the shard selection and module name. Suffix guesses are disabled.",
+    ],
+    ambiguous: [
+      "More than one candidate",
+      "Both the original key and a PEFT-prefix variant exist. No match was selected.",
+    ],
+    overlap: [
+      "Rank rules disagree",
+      "These patterns select different ranks for this layer. Check their order before reloading.",
+    ],
+    "config-rank": [
+      "Unexpected rank",
+      "The pair has rank " + r.rank + ". The supplied config specifies " + r.configured?.rank + ".",
+    ],
+    "duplicate-target": ["Repeated target", "Two pairs bind to this key in the same adapter slot."],
+    "outside-targets": [
+      "Target list mismatch",
+      "This module is absent from the configured target_modules suffixes.",
+    ],
+  };
+  $("diagnosis").replaceChildren();
+  function finding(label, body, warn = true) {
+    const box = el("div", null, "finding");
+    box.append(el("b", label, warn ? "warn" : ""), el("p", body));
+    $("diagnosis").append(box);
+  }
+  if (!r.issues.length)
+    finding(
+      "Rank " + r.rank + " · dimensions agree",
+      "B × A produces the same shape as the selected base matrix. Check model identity and runtime separately.",
+      false,
+    );
+  for (const item of r.issues)
+    finding(
+      ...(messages[item] || [
+        item,
+        "This layout or dtype falls outside the standard dense linear check.",
+      ]),
+    );
+  if (r.configured?.matching.length)
+    finding(
+      "Matching rank rules",
+      r.configured.matching.map((m) => m.pattern + " → " + m.rank).join(" / "),
+      false,
+    );
+}
+function extras() {
+  const box = $("extra");
+  box.replaceChildren(el("h2", "Other checks"));
+  const labels = {
+    "unused-rank-pattern": "Rank patterns with no matching pairs",
+    "rank-pattern-unsupported":
+      "Rank check skipped because patterns fall outside the supported subset",
+    "target-list-unsupported": "Target list check skipped. Supply a list of module suffixes.",
+    "unused-targets": "Some configured targets have no observed pairs.",
+    "unmodeled-keys": "Unmodeled adapter tensors need separate review.",
+    "multiple-slots": "Multiple adapter names detected. Check each slot separately.",
+    "no-linear-pairs": "No linear A/B groups found.",
+    "unnumbered-shards": "These file names cannot establish shard completeness.",
+  };
+  const info = el(
+    "p",
+    "Rank config: " +
+      report.inputs.rankCheck +
+      " · " +
+      report.inputs.baseTensors +
+      " base tensors · " +
+      report.inputs.adapterTensors +
+      " adapter tensors.",
+    "note",
+  );
+  box.append(info);
+  for (const item of report.saved.slice(0, 10)) {
+    const msg = el("p");
+    msg.append(
+      el("span", title[item.status], "tag " + item.status),
+      document.createTextNode(
+        item.tensor.raw +
+          " · saved " +
+          fmt(item.tensor) +
+          " / base " +
+          fmt(item.weight) +
+          (item.issues.includes("rows")
+            ? " · Check vocabulary size or resized embeddings."
+            : item.issues.length
+              ? " · " + item.issues.join(", ")
+              : ""),
+      ),
+    );
+    box.append(msg);
+  }
+  if (report.saved.length > 10) box.append(el("p", "See JSON for the other saved tensors."));
+  for (const item of report.warnings) box.append(el("p", labels[item] || item, "review"));
+  for (const [label, entries] of [
+    ["Other tensor keys", report.unknown],
+    ["Unused target names", report.unusedTargets],
+    ["Unused rank rules", report.unusedRules],
+  ]) {
+    if (!entries.length) continue;
+    const group = el("details");
+    group.append(
+      el("summary", label + " (" + entries.length + ")"),
+      el("pre", entries.slice(0, 100).join("\n") + (entries.length > 100 ? "\nMore in JSON." : "")),
+    );
+    box.append(group);
+  }
+}
+$("broken").onclick = $("reset").onclick = () => start(true);
+$("correct").onclick = () => start(true, true);
+$("search").oninput = $("filter").onchange = () => refresh();
+$("prev").onclick = () => refresh(page - 1);
+$("next").onclick = () => refresh(page + 1);
+$("download").onclick = () => {
+  if (!report) return;
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+  );
+  const a = el("a");
+  a.download = "lora-fit-map.json";
+  a.href = url;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+start(true);
+
+})();
+
+  </script>
+</html>
+
+<!--
+MIT License
+
+Copyright (c) 2026 Abdallah Mosulhy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
