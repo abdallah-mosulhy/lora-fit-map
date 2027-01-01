@@ -1,10 +1,17 @@
-# LoRA Fit Map
+# LoRA Fit Map · PEFT adapter and Safetensors shape checks
 
 **Find the layer that does not fit before loading a model.** Compare a PEFT LoRA adapter with local Safetensors shards in a browser or in CI. The inspector reads the length prefix and header of each tensor file. Weights stay on disk.
 
-[Open the live inspector](https://abdallah-mosulhy.github.io/lora-fit-map/) · [Offline HTML](https://github.com/abdallah-mosulhy/lora-fit-map/releases/download/v1.0.0/lora-fit-map.html) · [CLI package](https://github.com/abdallah-mosulhy/lora-fit-map/releases/download/v1.0.0/lora-fit-map-1.0.0.tgz) · [العربية](README.ar.md)
+[Open the live inspector](https://abdallah-mosulhy.github.io/lora-fit-map/) · [Offline HTML](https://github.com/abdallah-mosulhy/lora-fit-map/releases/download/v1.0.0/lora-fit-map.html) · [CLI package](https://github.com/abdallah-mosulhy/lora-fit-map/releases/download/v1.0.0/lora-fit-map-1.0.0.tgz) · [العربية](README.ar.md) · [More examples](https://abdallah-mosulhy.github.io/kitfold-html/examples.html)
+
+[![L01 / k_proj → Compare input widths → Shape mismatch](walkthrough.gif)](https://abdallah-mosulhy.github.io/lora-fit-map/)
+
+<details>
+<summary>View the original still image</summary>
 
 [![Projection grid with twenty matching shapes, three mismatches and one rank rule conflict. The selected input is 24 features wide but the base expects 32.](preview.png)](https://abdallah-mosulhy.github.io/lora-fit-map/)
+
+</details>
 
 ## Try it without a checkpoint
 
@@ -93,3 +100,8 @@ npm run browser
 Set `FIT_ENGINE=firefox` or `FIT_ENGINE=webkit` to change the browser. For installed Chrome use `FIT_CHANNEL=chrome`. The optional `python interop.py` test uses NumPy and Safetensors to exchange tiny files with Node in both directions. No external checkpoints required. Edit `lab.html` and the source modules, then rebuild the self-contained `index.html`.
 
 [MIT license](LICENSE)
+
+## Related tools
+
+- [Trace Token Check](https://github.com/abdallah-mosulhy/trace-token-check) — Find token totals counted in both a wrapper and its child calls.
+- [Parquet Heads](https://github.com/abdallah-mosulhy/parquet-heads) — See which columns disappear when the first input file changes.
